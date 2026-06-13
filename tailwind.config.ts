@@ -9,11 +9,11 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        primary: "#0F172A",
+        primary: "#F5F7FB",
         accent: "#FF3000",
         "accent-hover": "#FF4D26",
-        "dark-blue": "#0A0F1C",
-        "light-gray": "#94A3B8",
+        "dark-blue": "#E8EEF6",
+        "light-gray": "#475569",
         "medium-gray": "#64748B",
       },
       fontFamily: {
