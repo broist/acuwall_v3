@@ -18,6 +18,13 @@ interface QuoteFormData {
   message: string;
 }
 
+interface LeadAppendResult {
+  ok: boolean;
+  leadId: string;
+  skipped?: boolean;
+  error?: string;
+}
+
 const optionLabels: Record<string, string> = {
   garazs: "Garázs",
   tarolo: "Tároló / műhely",
@@ -61,9 +68,14 @@ function escapeHtml(value: string | undefined) {
     .replace(/'/g, "&#039;");
 }
 
+function labelValue(value: string | undefined) {
+  if (!value) return "";
+  return optionLabels[value] || value;
+}
+
 function formatValue(value: string | undefined, suffix = "") {
-  if (!value) return "-";
-  const label = optionLabels[value] || value;
+  const label = labelValue(value);
+  if (!label) return "-";
   return `${escapeHtml(label)}${suffix}`;
 }
 
@@ -85,12 +97,110 @@ function getResendClient() {
   return new Resend(apiKey);
 }
 
+function createLeadId() {
+  const stamp = new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
+  const random = Math.random().toString(36).slice(2, 7).toUpperCase();
+  return `ACW-${stamp}-${random}`;
+}
+
+function estimatePriority(formData: QuoteFormData) {
+  if (formData.timeline === "azonnal" || formData.timeline === "1-3-honap") {
+    return "Magas";
+  }
+
+  if (formData.projectType === "lakoepulet" || formData.projectType === "nyaralo") {
+    return "Közepes";
+  }
+
+  return "Normál";
+}
+
+function buildLeadPayload(formData: QuoteFormData, leadId: string) {
+  return {
+    leadId,
+    receivedAt: new Date().toISOString(),
+    source: "Weboldal ajánlatkérő",
+    status: "Új lead",
+    priority: estimatePriority(formData),
+    owner: "",
+    nextAction: "Visszahívás / első egyeztetés",
+    nextContactDate: "",
+    lastContactDate: "",
+    quoteStatus: "Nincs ajánlat",
+    estimatedProjectValue: "",
+    lostReason: "",
+    note: "",
+    name: formData.name,
+    email: formData.email,
+    phone: formData.phone,
+    location: formData.location,
+    projectType: labelValue(formData.projectType),
+    floorArea: formData.floorArea,
+    intendedUse: labelValue(formData.intendedUse),
+    readinessLevel: labelValue(formData.readinessLevel),
+    plotStatus: labelValue(formData.plotStatus),
+    authorityStatus: labelValue(formData.authorityStatus),
+    needsUtilities: labelValue(formData.needsUtilities),
+    hasPlans: labelValue(formData.hasPlans),
+    timeline: labelValue(formData.timeline),
+    message: formData.message,
+  };
+}
+
+async function appendLead(formData: QuoteFormData, leadId: string): Promise<LeadAppendResult> {
+  const webhookUrl = process.env.LEAD_WEBHOOK_URL;
+  if (!webhookUrl) {
+    return { ok: true, leadId, skipped: true };
+  }
+
+  try {
+    const targetUrl = new URL(webhookUrl);
+    if (process.env.LEAD_WEBHOOK_SECRET && !targetUrl.searchParams.has("secret")) {
+      targetUrl.searchParams.set("secret", process.env.LEAD_WEBHOOK_SECRET);
+    }
+
+    const response = await fetch(targetUrl.toString(), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(process.env.LEAD_WEBHOOK_SECRET
+          ? { "X-Lead-Webhook-Secret": process.env.LEAD_WEBHOOK_SECRET }
+          : {}),
+      },
+      body: JSON.stringify(buildLeadPayload(formData, leadId)),
+    });
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        leadId,
+        error: `Lead webhook failed with status ${response.status}`,
+      };
+    }
+
+    return { ok: true, leadId };
+  } catch (error) {
+    return {
+      ok: false,
+      leadId,
+      error: error instanceof Error ? error.message : "Unknown lead webhook error",
+    };
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
     const formData: QuoteFormData = await request.json();
     const resend = getResendClient();
+    const leadId = createLeadId();
+    const leadResult = await appendLead(formData, leadId);
+
+    if (!leadResult.ok) {
+      console.error("Lead append failed:", leadResult.error);
+    }
 
     const adminFields = [
+      field("Lead ID", escapeHtml(leadId)),
       field("Név", formatValue(formData.name)),
       field("Email", formatValue(formData.email)),
       field("Telefonszám", formatValue(formData.phone)),
@@ -128,6 +238,7 @@ export async function POST(request: NextRequest) {
             .field { margin-bottom: 14px; }
             .label { font-weight: bold; color: #0F172A; display: inline-block; min-width: 190px; }
             .value { color: #555; }
+            .notice { background: #fff7ed; border: 1px solid #fed7aa; padding: 12px; margin-bottom: 16px; color: #9a3412; }
             .footer { text-align: center; padding: 20px; color: #999; font-size: 12px; }
           </style>
         </head>
@@ -137,6 +248,13 @@ export async function POST(request: NextRequest) {
               <h1>Új építési ajánlatkérés érkezett</h1>
             </div>
             <div class="content">
+              ${
+                leadResult.ok && !leadResult.skipped
+                  ? ""
+                  : `<div class="notice">Figyelem: a lead tábla rögzítés ${
+                      leadResult.skipped ? "nincs bekapcsolva" : "hibára futott"
+                    }. Az email ettől még megérkezett.</div>`
+              }
               ${adminFields.join("")}
               ${messageHtml}
             </div>
@@ -207,15 +325,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       message: "Emails sent successfully",
+      leadId,
+      leadSaved: leadResult.ok && !leadResult.skipped,
+      leadSkipped: Boolean(leadResult.skipped),
       adminEmailId: adminEmail.data?.id,
       customerEmailId: customerEmail.data?.id,
     });
   } catch (error) {
-    console.error("Error sending emails:", error);
+    console.error("Error sending quote request:", error);
     return NextResponse.json(
       {
         success: false,
-        message: "Failed to send emails",
+        message: "Failed to send quote request",
         error: error instanceof Error ? error.message : "Unknown error",
       },
       { status: 500 }
