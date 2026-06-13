@@ -1,0 +1,39 @@
+
+> acuwall-website@0.1.0 dev
+> next dev -p 3000
+
+  ▲ Next.js 14.2.35
+  - Local:        http://localhost:3000
+
+ ✓ Starting...
+ ✓ Ready in 3.5s
+ ○ Compiling / ...
+ ✓ Compiled / in 21.5s (1452 modules)
+ GET / 200 in 9638ms
+ ✓ Compiled in 1020ms (716 modules)
+ GET / 200 in 99ms
+ ✓ Compiled in 2.2s (1454 modules)
+ GET / 200 in 330ms
+ ✓ Compiled in 983ms (1454 modules)
+ ○ Compiling /termek ...
+ ✓ Compiled /termek in 1035ms (1496 modules)
+ GET /termek 200 in 1233ms
+ ○ Compiling /ajanlatkeres ...
+ ✓ Compiled /ajanlatkeres in 2.4s (1511 modules)
+ GET /ajanlatkeres 200 in 2725ms
+ GET / 200 in 589ms
+ GET /ajanlatkeres 200 in 481ms
+ GET / 200 in 147ms
+ GET / 200 in 384ms
+ GET / 200 in 71ms
+ ○ Compiling /_not-found ...
+ ✓ Compiled /_not-found in 2.7s (1514 modules)
+ GET /_next/static/css/app/layout.css?v=1781347798998 404 in 2923ms
+ GET /_next/static/chunks/app/layout.js 404 in 2847ms
+ GET /_next/static/chunks/webpack.js?v=1781347798998 404 in 2848ms
+ GET /_next/static/chunks/main-app.js?v=1781347798998 404 in 2848ms
+ GET /_next/static/chunks/app-pages-internals.js 404 in 2848ms
+ GET /_next/static/chunks/app/page.js 404 in 2849ms
+ ○ Compiling /favicon.ico ...
+ ✓ Compiled /favicon.ico in 762ms (811 modules)
+ GET /favicon.ico 200 in 848ms
